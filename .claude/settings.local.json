@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx jest:*)",
+      "Bash(./node_modules/.bin/jest --testPathPatterns=\"CreateTradeUseCase.spec\")",
+      "Bash(npm install:*)",
+      "Bash(./node_modules/.bin/jest --testPathPattern=\"CreateTradeUseCase.spec\")",
+      "Bash(ls /c/Users/user/Desktop/nwmania_phase1/tsconfig*.json)",
+      "Bash(find /c/Users/user/Desktop/nwmania_phase1/src/shared -name *.ts)",
+      "Bash(./node_modules/.bin/tsc --version)",
+      "Bash(./node_modules/.bin/tsc --noEmit)",
+      "Bash(./node_modules/.bin/jest)",
+      "Bash(./node_modules/.bin/jest --testPathPattern=\"GetTradeUseCase.spec\")",
+      "Bash(./node_modules/.bin/jest --testPathPattern=\"wallet\")",
+      "Bash(find /c/Users/user/Desktop/nwmania_phase1/src/domains/wallet/domain/repositories -type f -name *.ts)",
+      "Bash(find /c/Users/user/Desktop/nwmania_phase1/src/infrastructure/context -name *.ts -o -name *.ts -path *context*)",
+      "Bash(echo \":*)"
+    ]
+  }
+}
