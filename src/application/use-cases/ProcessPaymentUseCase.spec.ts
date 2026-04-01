@@ -676,7 +676,7 @@ describe('ProcessPaymentUseCase', () => {
 
       expect(result.value.payment).toHaveProperty('paymentId');
       expect(result.value.payment).toHaveProperty('status');
-      expect(result.value.payment).toHaveProperty('transactionId');
+      expect(result.value.payment).toHaveProperty('transaction');
     });
 
     it('includes tradeId and state', async () => {

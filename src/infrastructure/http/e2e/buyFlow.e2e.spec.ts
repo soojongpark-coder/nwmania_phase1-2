@@ -212,9 +212,9 @@ describe('E2E — Buy Flow: initiate buy request → process mileage payment', (
         .send({ walletId: wallet.id.value })
         .expect(200);
 
-      expect(processRes.body.data.reservation).toBeDefined();
-      expect(processRes.body.data.reservation.walletId).toBe(wallet.id.value);
-      expect(processRes.body.data.reservation.reservationId).toBeTruthy();
+      expect(processRes.body.data.wallet).toBeDefined();
+      expect(processRes.body.data.wallet.walletId).toBe(wallet.id.value);
+      expect(processRes.body.data.wallet.reservationId).toBeTruthy();
     });
 
     it('persists trade as IN_ESCROW after processing — verify via GET /api/v1/trades/:id', async () => {
@@ -298,7 +298,7 @@ describe('E2E — Buy Flow: initiate buy request → process mileage payment', (
 
       expect(processRes.body.data.payment.status).toBe(PaymentStatus.SUCCEEDED);
       expect(processRes.body.data.trade.state).toBe(TradeState.IN_ESCROW);
-      expect(processRes.body.data.reservation).toBeUndefined();
+      expect(processRes.body.data.wallet).toBeUndefined();
     });
   });
 
