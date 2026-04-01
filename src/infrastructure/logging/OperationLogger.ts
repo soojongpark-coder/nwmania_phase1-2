@@ -38,6 +38,26 @@ export interface PilotLogContext {
   readonly tradeId?:          string;
   readonly paymentRequestId?: string;
   readonly riskDecisionId?:   string;
+
+  // ─── Phase 3 domain trace fields ──────────────────────────────────────
+
+  /** Listing aggregate ID — set when a listing is loaded or created. */
+  readonly listingId?:         string;
+
+  /** AccountListing aggregate ID — set during account listing operations. */
+  readonly accountListingId?:  string;
+
+  /** Wallet aggregate ID — set during wallet operations. */
+  readonly walletId?:          string;
+
+  /** Wallet reservation ID — set during reservation create/settle/release. */
+  readonly reservationId?:     string;
+
+  /** Dispute aggregate ID — set during dispute operations. */
+  readonly disputeId?:         string;
+
+  /** Risk log entry ID — set after RiskEvaluationOrchestrator evaluates. */
+  readonly riskLogId?:         string;
 }
 
 // ─── OperationLogger ─────────────────────────────────────────────────────────
@@ -165,6 +185,56 @@ export class OperationLogger {
     return new OperationLogger(
       this._log.child({ riskDecisionId }),
       { ...this._ctx, riskDecisionId },
+    );
+  }
+
+  // ─── Phase 3 enrichment ─────────────────────────────────────────────────────
+
+  /** Add listingId to the trace context. */
+  withListingId(listingId: string): OperationLogger {
+    return new OperationLogger(
+      this._log.child({ listingId }),
+      { ...this._ctx, listingId },
+    );
+  }
+
+  /** Add accountListingId to the trace context. */
+  withAccountListingId(accountListingId: string): OperationLogger {
+    return new OperationLogger(
+      this._log.child({ accountListingId }),
+      { ...this._ctx, accountListingId },
+    );
+  }
+
+  /** Add walletId to the trace context. */
+  withWalletId(walletId: string): OperationLogger {
+    return new OperationLogger(
+      this._log.child({ walletId }),
+      { ...this._ctx, walletId },
+    );
+  }
+
+  /** Add reservationId to the trace context. */
+  withReservationId(reservationId: string): OperationLogger {
+    return new OperationLogger(
+      this._log.child({ reservationId }),
+      { ...this._ctx, reservationId },
+    );
+  }
+
+  /** Add disputeId to the trace context. */
+  withDisputeId(disputeId: string): OperationLogger {
+    return new OperationLogger(
+      this._log.child({ disputeId }),
+      { ...this._ctx, disputeId },
+    );
+  }
+
+  /** Add riskLogId (from RiskEvaluationOrchestrator) to the trace context. */
+  withRiskLogId(riskLogId: string): OperationLogger {
+    return new OperationLogger(
+      this._log.child({ riskLogId }),
+      { ...this._ctx, riskLogId },
     );
   }
 

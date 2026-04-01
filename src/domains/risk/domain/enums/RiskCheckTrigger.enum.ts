@@ -38,7 +38,14 @@ export enum RiskCheckTrigger {
 
   /**
    * Payment capture is about to execute.
-   * Phase 1: not yet wired. Phase 2: wire in ProcessPaymentUseCase.
+   * Wired in: ProcessPaymentUseCase (Phase 3).
    */
   PAYMENT_PROCESSING = 'PAYMENT_PROCESSING',
+
+  /**
+   * An account listing is being created or verified.
+   * Wired in: account listing creation flow (Phase 3).
+   * Checked BEFORE the AccountListing aggregate is created.
+   */
+  ACCOUNT_LISTING_CREATION = 'ACCOUNT_LISTING_CREATION',
 }

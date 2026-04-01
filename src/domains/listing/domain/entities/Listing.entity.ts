@@ -3,6 +3,8 @@ import { DomainInvariantException } from '../../../../shared/domain/exceptions/D
 import { ListingId }               from '../value-objects/ListingId.vo';
 import { ListingStatus, TERMINAL_LISTING_STATUSES, EDITABLE_LISTING_STATUSES } from '../enums/ListingStatus.enum';
 import { ProductType }             from '../enums/ProductType.enum';
+import { ProductAttribute, ProductAttributeSnapshot } from '../value-objects/ProductAttribute.vo';
+import { ProductAttributeCollection } from '../models/ProductAttributeCollection';
 import {
   ListingCreated,
   ListingPublished,
@@ -14,6 +16,9 @@ import {
   ListingPriceUpdated,
   ListingTitleUpdated,
   ListingQuantityUpdated,
+  ListingAttributesSet,
+  ListingAttributeUpdated,
+  ListingAttributeRemoved,
 } from '../events/ListingEvents';
 import {
   InvalidListingTransitionException,
@@ -21,6 +26,7 @@ import {
   ListingNotActiveForPurchaseException,
   InsufficientListingQuantityException,
   ListingNotEditableException,
+  AttributeNotFoundException,
 } from '../exceptions/ListingExceptions';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -56,6 +62,8 @@ export interface ListingSnapshot {
   /** Non-negative integer. 0 when status is SOLD_OUT. */
   readonly quantity:    number;
   readonly status:      ListingStatus;
+  /** Product attributes (game-specific properties). Empty array when absent. */
+  readonly attributes?: readonly ProductAttributeSnapshot[];
   /** Optimistic concurrency version. */
   readonly version:     number;
   readonly createdAt:   Date;
@@ -76,6 +84,8 @@ export interface CreateListingProps {
   price:         number;
   currency:      string;
   quantity:      number;
+  /** Optional product attributes (game-specific properties). */
+  attributes?:   ProductAttribute[];
   correlationId: string;
 }
 
@@ -193,6 +203,7 @@ export class Listing extends AggregateRoot<ListingId> {
   private _currency:    string;
   private _quantity:    number;
   private _status:      ListingStatus;
+  private _attributes:  ProductAttributeCollection;
   private _createdAt:   Date;
   private _updatedAt:   Date;
 
@@ -208,6 +219,9 @@ export class Listing extends AggregateRoot<ListingId> {
     this._currency    = snapshot.currency;
     this._quantity    = snapshot.quantity;
     this._status      = snapshot.status;
+    this._attributes  = snapshot.attributes?.length
+      ? ProductAttributeCollection.fromSnapshots(snapshot.attributes as ProductAttributeSnapshot[])
+      : ProductAttributeCollection.empty();
     this._createdAt   = new Date(snapshot.createdAt.getTime());
     this._updatedAt   = new Date(snapshot.updatedAt.getTime());
   }
@@ -226,6 +240,10 @@ export class Listing extends AggregateRoot<ListingId> {
     const now = new Date();
     const id  = ListingId.generate();
 
+    const attrCollection = props.attributes?.length
+      ? ProductAttributeCollection.from(props.attributes)
+      : ProductAttributeCollection.empty();
+
     const listing = new Listing({
       id:          id.value,
       sellerId:    props.sellerId,
@@ -236,6 +254,7 @@ export class Listing extends AggregateRoot<ListingId> {
       currency:    props.currency.trim().toUpperCase(),
       quantity:    props.quantity,
       status:      ListingStatus.DRAFT,
+      attributes:  attrCollection.toSnapshots(),
       version:     0,
       createdAt:   now,
       updatedAt:   now,
@@ -277,6 +296,7 @@ export class Listing extends AggregateRoot<ListingId> {
   get currency():    string        { return this._currency; }
   get quantity():    number        { return this._quantity; }
   get status():      ListingStatus { return this._status; }
+  get attributes():  ProductAttributeCollection { return this._attributes; }
   get createdAt():   Date          { return new Date(this._createdAt.getTime()); }
   get updatedAt():   Date          { return new Date(this._updatedAt.getTime()); }
   get isTerminal():  boolean       { return TERMINAL_LISTING_STATUSES.has(this._status); }
@@ -641,6 +661,105 @@ export class Listing extends AggregateRoot<ListingId> {
     );
   }
 
+  // ─── Attribute mutations ────────────────────────────────────────────────────
+
+  /**
+   * Replace the entire attribute collection.
+   *
+   * Allowed only in DRAFT or ACTIVE.
+   *
+   * @param collection    The new attribute collection.
+   * @param correlationId Request correlation ID for event tracing.
+   *
+   * @throws ListingNotEditableException if status is not DRAFT or ACTIVE.
+   */
+  setAttributes(collection: ProductAttributeCollection, correlationId: string): void {
+    if (!EDITABLE_LISTING_STATUSES.has(this._status)) {
+      throw new ListingNotEditableException(this._id.value, this._status);
+    }
+
+    this._attributes = collection;
+    this._updatedAt  = new Date();
+
+    this.addDomainEvent(
+      new ListingAttributesSet({
+        listingId:     this._id.value,
+        sellerId:      this._sellerId,
+        attributes:    collection.toSnapshots(),
+        updatedAt:     this._updatedAt,
+        correlationId,
+      }),
+    );
+  }
+
+  /**
+   * Add or replace a single attribute.
+   *
+   * Allowed only in DRAFT or ACTIVE.
+   *
+   * @param attribute     The attribute to set.
+   * @param correlationId Request correlation ID for event tracing.
+   *
+   * @throws ListingNotEditableException if status is not DRAFT or ACTIVE.
+   */
+  setAttribute(attribute: ProductAttribute, correlationId: string): void {
+    if (!EDITABLE_LISTING_STATUSES.has(this._status)) {
+      throw new ListingNotEditableException(this._id.value, this._status);
+    }
+
+    const oldAttr    = this._attributes.get(attribute.key);
+    this._attributes = this._attributes.set(attribute);
+    this._updatedAt  = new Date();
+
+    this.addDomainEvent(
+      new ListingAttributeUpdated({
+        listingId:     this._id.value,
+        sellerId:      this._sellerId,
+        key:           attribute.key,
+        oldValue:      oldAttr ? oldAttr.toSnapshot() : null,
+        newValue:      attribute.toSnapshot(),
+        updatedAt:     this._updatedAt,
+        correlationId,
+      }),
+    );
+  }
+
+  /**
+   * Remove a single attribute by key.
+   *
+   * Allowed only in DRAFT or ACTIVE.
+   *
+   * @param key           The attribute key to remove.
+   * @param correlationId Request correlation ID for event tracing.
+   *
+   * @throws ListingNotEditableException if status is not DRAFT or ACTIVE.
+   * @throws AttributeNotFoundException if the key does not exist.
+   */
+  removeAttribute(key: string, correlationId: string): void {
+    if (!EDITABLE_LISTING_STATUSES.has(this._status)) {
+      throw new ListingNotEditableException(this._id.value, this._status);
+    }
+
+    const existing = this._attributes.get(key);
+    if (!existing) {
+      throw new AttributeNotFoundException(key, this._id.value);
+    }
+
+    this._attributes = this._attributes.remove(key);
+    this._updatedAt  = new Date();
+
+    this.addDomainEvent(
+      new ListingAttributeRemoved({
+        listingId:     this._id.value,
+        sellerId:      this._sellerId,
+        key,
+        removedValue:  existing.toSnapshot(),
+        updatedAt:     this._updatedAt,
+        correlationId,
+      }),
+    );
+  }
+
   // ─── Persistence ──────────────────────────────────────────────────────────
 
   /**
@@ -660,6 +779,7 @@ export class Listing extends AggregateRoot<ListingId> {
       currency:    this._currency,
       quantity:    this._quantity,
       status:      this._status,
+      attributes:  this._attributes.toSnapshots(),
       version:     this._version,
       createdAt:   new Date(this._createdAt.getTime()),
       updatedAt:   new Date(this._updatedAt.getTime()),

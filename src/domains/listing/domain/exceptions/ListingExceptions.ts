@@ -95,3 +95,44 @@ export class ListingNotEditableException extends DomainException {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Thrown when a ProductAttributeCollection is constructed or merged with
+ * duplicate keys. Each attribute key must be unique within a listing.
+ */
+export class DuplicateAttributeKeyException extends DomainException {
+  readonly code = 'DUPLICATE_ATTRIBUTE_KEY';
+
+  constructor(key: string) {
+    super(`Duplicate attribute key "${key}" — each key must be unique within a listing.`);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Thrown when adding an attribute would exceed the maximum collection size.
+ */
+export class AttributeCollectionLimitExceededException extends DomainException {
+  readonly code = 'ATTRIBUTE_COLLECTION_LIMIT_EXCEEDED';
+
+  constructor(maxAttributes: number) {
+    super(`Attribute collection must not exceed ${maxAttributes} attributes.`);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Thrown when removeAttribute() targets a key that does not exist
+ * in the collection.
+ */
+export class AttributeNotFoundException extends DomainException {
+  readonly code = 'ATTRIBUTE_NOT_FOUND';
+
+  constructor(key: string, listingId: string) {
+    super(`Attribute "${key}" not found on listing "${listingId}".`);
+  }
+}

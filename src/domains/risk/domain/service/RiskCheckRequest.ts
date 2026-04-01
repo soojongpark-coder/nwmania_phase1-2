@@ -66,4 +66,32 @@ export interface RiskCheckRequest {
    * Used by `FirstTradeLimitRule` to apply tighter thresholds for new accounts.
    */
   readonly isFirstTrade?:  boolean;
+
+  // ─── Phase 3: advanced rule context (pre-populated by application layer) ───
+
+  /**
+   * Number of distinct accounts (buyer or seller IDs) associated with the
+   * buyer's device fingerprint or IP within a lookback window.
+   * Populated by the application layer before constructing the request.
+   * Used by MultiAccountPatternRule.
+   */
+  readonly buyerLinkedAccountCount?: number;
+
+  /**
+   * Number of trades initiated by the buyer within a recent time window.
+   * Used by RapidRepeatTradeRule.
+   */
+  readonly buyerRecentTradeCount?: number;
+
+  /**
+   * Duration of the lookback window in minutes for buyerRecentTradeCount.
+   * Default interpretation: 60 minutes.
+   */
+  readonly recentTradeWindowMinutes?: number;
+
+  /**
+   * The product type of the listing (e.g. 'GAME_ACCOUNT', 'GAME_ITEM').
+   * Used by rules that apply only to specific product types.
+   */
+  readonly productType?: string;
 }

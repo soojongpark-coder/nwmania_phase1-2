@@ -1,6 +1,7 @@
-import { BaseDomainEvent } from '../../../../shared/domain/base/DomainEvent';
-import { ListingStatus }   from '../enums/ListingStatus.enum';
-import { ProductType }     from '../enums/ProductType.enum';
+import { BaseDomainEvent }          from '../../../../shared/domain/base/DomainEvent';
+import { ListingStatus }             from '../enums/ListingStatus.enum';
+import { ProductType }               from '../enums/ProductType.enum';
+import { ProductAttributeSnapshot }  from '../value-objects/ProductAttribute.vo';
 
 /**
  * Listing domain events.
@@ -352,5 +353,102 @@ export class ListingQuantityUpdated extends BaseDomainEvent {
     this.oldQuantity = payload.oldQuantity;
     this.newQuantity = payload.newQuantity;
     this.updatedAt   = payload.updatedAt;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Attribute events
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Raised when the entire attribute collection of a listing is replaced.
+ *
+ * Subscribers: search indexing (re-index all attributes), audit log.
+ */
+export class ListingAttributesSet extends BaseDomainEvent {
+  readonly eventType = 'listing.attribute.set';
+
+  readonly sellerId:   string;
+  readonly attributes: readonly ProductAttributeSnapshot[];
+  readonly updatedAt:  Date;
+
+  constructor(payload: {
+    listingId:     string;
+    sellerId:      string;
+    attributes:    readonly ProductAttributeSnapshot[];
+    updatedAt:     Date;
+    correlationId: string;
+  }) {
+    super(payload.listingId, payload.correlationId);
+    this.sellerId   = payload.sellerId;
+    this.attributes = payload.attributes;
+    this.updatedAt  = payload.updatedAt;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Raised when a single attribute is added or replaced on a listing.
+ *
+ * `oldValue` is null when the attribute is brand-new.
+ *
+ * Subscribers: search indexing (partial attribute update), audit log.
+ */
+export class ListingAttributeUpdated extends BaseDomainEvent {
+  readonly eventType = 'listing.attribute.updated';
+
+  readonly sellerId: string;
+  readonly key:      string;
+  readonly oldValue: ProductAttributeSnapshot | null;
+  readonly newValue: ProductAttributeSnapshot;
+  readonly updatedAt: Date;
+
+  constructor(payload: {
+    listingId:     string;
+    sellerId:      string;
+    key:           string;
+    oldValue:      ProductAttributeSnapshot | null;
+    newValue:      ProductAttributeSnapshot;
+    updatedAt:     Date;
+    correlationId: string;
+  }) {
+    super(payload.listingId, payload.correlationId);
+    this.sellerId  = payload.sellerId;
+    this.key       = payload.key;
+    this.oldValue  = payload.oldValue;
+    this.newValue  = payload.newValue;
+    this.updatedAt = payload.updatedAt;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Raised when a single attribute is removed from a listing.
+ *
+ * Subscribers: search indexing (remove attribute from index), audit log.
+ */
+export class ListingAttributeRemoved extends BaseDomainEvent {
+  readonly eventType = 'listing.attribute.removed';
+
+  readonly sellerId:     string;
+  readonly key:          string;
+  readonly removedValue: ProductAttributeSnapshot;
+  readonly updatedAt:    Date;
+
+  constructor(payload: {
+    listingId:     string;
+    sellerId:      string;
+    key:           string;
+    removedValue:  ProductAttributeSnapshot;
+    updatedAt:     Date;
+    correlationId: string;
+  }) {
+    super(payload.listingId, payload.correlationId);
+    this.sellerId     = payload.sellerId;
+    this.key          = payload.key;
+    this.removedValue = payload.removedValue;
+    this.updatedAt    = payload.updatedAt;
   }
 }

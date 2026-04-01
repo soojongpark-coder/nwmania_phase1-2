@@ -14,7 +14,15 @@
       "Bash(./node_modules/.bin/jest --testPathPattern=\"wallet\")",
       "Bash(find /c/Users/user/Desktop/nwmania_phase1/src/domains/wallet/domain/repositories -type f -name *.ts)",
       "Bash(find /c/Users/user/Desktop/nwmania_phase1/src/infrastructure/context -name *.ts -o -name *.ts -path *context*)",
-      "Bash(echo \":*)"
+      "Bash(echo \":*)",
+      "Bash(find /c/Users/user/Desktop/nwmania_phase1/src/application -type f -name *.ts)",
+      "Bash(ls \"C:\\\\Users\\\\user\\\\Desktop\\\\nwmania_phase1\\\\src\\\\application\\\\admin\"\" 2>&1 && ls \"C:UsersuserDesktopnwmania_phase1srcdomainspaymentinfrastructurepersistence\"\")",
+      "Bash(find /c/Users/user/Desktop/nwmania_phase1/src -type f -name *.ts)",
+      "Bash(xargs grep:*)",
+      "Bash(grep -r \"class NotFoundException\\\\|export.*NotFoundException\" /c/Users/user/Desktop/nwmania_phase1/src --include=*.ts)",
+      "Bash(find /c/Users/user/Desktop/nwmania_phase1 -type d -name *risk*)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(python3 -c:*)"
     ]
   }
 }

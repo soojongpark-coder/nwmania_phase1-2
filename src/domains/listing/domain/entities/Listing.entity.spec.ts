@@ -9,6 +9,11 @@ import { ListingSuspended }     from '../events/ListingEvents';
 import { ListingRestored }      from '../events/ListingEvents';
 import { ListingClosed }        from '../events/ListingEvents';
 import { ListingPriceUpdated }  from '../events/ListingEvents';
+import {
+  ListingAttributesSet,
+  ListingAttributeUpdated,
+  ListingAttributeRemoved,
+} from '../events/ListingEvents';
 import { DomainInvariantException } from '../../../../shared/domain/exceptions/DomainException';
 import {
   InvalidListingTransitionException,
@@ -16,7 +21,10 @@ import {
   ListingNotActiveForPurchaseException,
   InsufficientListingQuantityException,
   ListingNotEditableException,
+  AttributeNotFoundException,
 } from '../exceptions/ListingExceptions';
+import { ProductAttribute }            from '../value-objects/ProductAttribute.vo';
+import { ProductAttributeCollection }  from '../models/ProductAttributeCollection';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -651,6 +659,225 @@ describe('Listing entity', () => {
     it('isTerminal is false for non-CLOSED statuses', () => {
       expect(Listing.create(makeProps()).isTerminal).toBe(false);
       expect(makeActiveListing().isTerminal).toBe(false);
+    });
+  });
+
+  // ─── Product attributes ───────────────────────────────────────────────────
+
+  describe('product attributes', () => {
+    describe('create() with attributes', () => {
+      it('accepts optional attributes on creation', () => {
+        const listing = Listing.create(makeProps({
+          attributes: [
+            ProductAttribute.number('level', 80),
+            ProductAttribute.string('server', 'Bera'),
+          ],
+        }));
+        expect(listing.attributes.size).toBe(2);
+        expect(listing.attributes.get('level')!.numberValue).toBe(80);
+      });
+
+      it('defaults to empty collection when no attributes provided', () => {
+        const listing = Listing.create(makeProps());
+        expect(listing.attributes.isEmpty).toBe(true);
+      });
+    });
+
+    describe('setAttributes()', () => {
+      it('replaces the entire attribute collection on a DRAFT listing', () => {
+        const listing = Listing.create(makeProps());
+        listing.pullDomainEvents();
+
+        const collection = ProductAttributeCollection.from([
+          ProductAttribute.number('level', 80),
+          ProductAttribute.string('server', 'Bera'),
+        ]);
+        listing.setAttributes(collection, CORRELATION);
+
+        expect(listing.attributes.size).toBe(2);
+      });
+
+      it('replaces on an ACTIVE listing', () => {
+        const listing = makeActiveListing();
+        const collection = ProductAttributeCollection.from([
+          ProductAttribute.number('level', 80),
+        ]);
+        listing.setAttributes(collection, CORRELATION);
+
+        expect(listing.attributes.size).toBe(1);
+      });
+
+      it('raises a ListingAttributesSet event', () => {
+        const listing = makeActiveListing();
+        const collection = ProductAttributeCollection.from([
+          ProductAttribute.number('level', 80),
+        ]);
+        listing.setAttributes(collection, CORRELATION);
+
+        const events = listing.pullDomainEvents();
+        expect(events).toHaveLength(1);
+        expect(events[0]).toBeInstanceOf(ListingAttributesSet);
+        const event = events[0] as ListingAttributesSet;
+        expect(event.attributes).toHaveLength(1);
+        expect(event.attributes[0].key).toBe('level');
+      });
+
+      it('throws ListingNotEditableException on SOLD_OUT', () => {
+        const listing = makeActiveListing({ quantity: 1 });
+        listing.decreaseQuantity(1, CORRELATION);
+        listing.pullDomainEvents();
+
+        expect(() =>
+          listing.setAttributes(ProductAttributeCollection.empty(), CORRELATION),
+        ).toThrow(ListingNotEditableException);
+      });
+
+      it('throws ListingNotEditableException on CLOSED', () => {
+        const listing = makeActiveListing();
+        listing.close('done', CORRELATION);
+        listing.pullDomainEvents();
+
+        expect(() =>
+          listing.setAttributes(ProductAttributeCollection.empty(), CORRELATION),
+        ).toThrow(ListingNotEditableException);
+      });
+    });
+
+    describe('setAttribute()', () => {
+      it('adds a new attribute', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+
+        expect(listing.attributes.has('level')).toBe(true);
+      });
+
+      it('replaces an existing attribute', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.setAttribute(ProductAttribute.number('level', 90), CORRELATION);
+
+        expect(listing.attributes.get('level')!.numberValue).toBe(90);
+      });
+
+      it('raises ListingAttributeUpdated with null oldValue for new attribute', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+
+        const events = listing.pullDomainEvents();
+        expect(events).toHaveLength(1);
+        const event = events[0] as ListingAttributeUpdated;
+        expect(event.key).toBe('level');
+        expect(event.oldValue).toBeNull();
+        expect(event.newValue.value).toBe(80);
+      });
+
+      it('raises ListingAttributeUpdated with snapshot oldValue for replacement', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.pullDomainEvents();
+
+        listing.setAttribute(ProductAttribute.number('level', 90), CORRELATION);
+        const events = listing.pullDomainEvents();
+        const event = events[0] as ListingAttributeUpdated;
+        expect(event.oldValue!.value).toBe(80);
+        expect(event.newValue.value).toBe(90);
+      });
+
+      it('throws ListingNotEditableException on non-editable status', () => {
+        const listing = makeActiveListing();
+        listing.suspend('risk', CORRELATION);
+        listing.pullDomainEvents();
+
+        expect(() =>
+          listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION),
+        ).toThrow(ListingNotEditableException);
+      });
+    });
+
+    describe('removeAttribute()', () => {
+      it('removes an existing attribute', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.pullDomainEvents();
+
+        listing.removeAttribute('level', CORRELATION);
+        expect(listing.attributes.has('level')).toBe(false);
+      });
+
+      it('raises ListingAttributeRemoved event', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.pullDomainEvents();
+
+        listing.removeAttribute('level', CORRELATION);
+        const events = listing.pullDomainEvents();
+        expect(events).toHaveLength(1);
+        expect(events[0]).toBeInstanceOf(ListingAttributeRemoved);
+        const event = events[0] as ListingAttributeRemoved;
+        expect(event.key).toBe('level');
+        expect(event.removedValue.value).toBe(80);
+      });
+
+      it('throws AttributeNotFoundException for missing key', () => {
+        const listing = makeActiveListing();
+        expect(() => listing.removeAttribute('missing', CORRELATION)).toThrow(
+          AttributeNotFoundException,
+        );
+      });
+
+      it('throws ListingNotEditableException on CLOSED', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.close('done', CORRELATION);
+        listing.pullDomainEvents();
+
+        expect(() => listing.removeAttribute('level', CORRELATION)).toThrow(
+          ListingNotEditableException,
+        );
+      });
+    });
+
+    describe('toSnapshot() with attributes', () => {
+      it('includes attributes in the snapshot', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.setAttribute(ProductAttribute.string('server', 'Bera'), CORRELATION);
+
+        const snap = listing.toSnapshot();
+        expect(snap.attributes).toHaveLength(2);
+        expect(snap.attributes!.map((a) => a.key).sort()).toEqual(['level', 'server']);
+      });
+
+      it('round-trips through reconstitute', () => {
+        const listing = makeActiveListing();
+        listing.setAttribute(ProductAttribute.number('level', 80), CORRELATION);
+        listing.setAttribute(ProductAttribute.string('server', 'Bera'), CORRELATION);
+
+        const restored = Listing.reconstitute(listing.toSnapshot());
+        expect(restored.attributes.size).toBe(2);
+        expect(restored.attributes.get('level')!.numberValue).toBe(80);
+        expect(restored.attributes.get('server')!.stringValue).toBe('Bera');
+      });
+
+      it('handles reconstitute from snapshot without attributes (backward compat)', () => {
+        // Simulate a legacy snapshot that does not include the attributes field.
+        const snap: ListingSnapshot = {
+          id:          'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+          sellerId:    'usr_seller',
+          gameCode:    'BNS',
+          productType: ProductType.GAME_ITEM,
+          title:       'Test',
+          price:       50_000,
+          currency:    'KRW',
+          quantity:    5,
+          status:      ListingStatus.ACTIVE,
+          version:     1,
+          createdAt:   new Date(),
+          updatedAt:   new Date(),
+        };
+        const listing = Listing.reconstitute(snap);
+        expect(listing.attributes.isEmpty).toBe(true);
+      });
     });
   });
 });
