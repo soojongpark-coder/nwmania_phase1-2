@@ -11,6 +11,10 @@ import {
   CommitReservedWalletAmountResponseDto,
   toCommitReservedWalletAmountResponseDto,
 } from '../dtos/CommitReservedWalletAmountResponse.dto';
+import { RequestContext } from '../../../../infrastructure/context/RequestContext';
+import { ILogger } from '../../../../infrastructure/logging/Logger';
+import { NULL_LOGGER } from '../../../../infrastructure/logging/NullLogger';
+import { OperationLogger } from '../../../../infrastructure/logging/OperationLogger';
 
 /**
  * CommitReservedWalletAmountUseCase — settle a reservation, permanently removing
@@ -65,16 +69,26 @@ import {
 export class CommitReservedWalletAmountUseCase
   implements IUseCase<CommitReservedWalletAmountRequestDto, CommitReservedWalletAmountResponseDto>
 {
-  constructor(private readonly _walletRepo: IWalletRepository) {}
+  constructor(
+    private readonly _walletRepo: IWalletRepository,
+    private readonly _logger:     ILogger = NULL_LOGGER,
+  ) {}
 
   async execute(
     request: CommitReservedWalletAmountRequestDto,
   ): Promise<Result<CommitReservedWalletAmountResponseDto>> {
+    const correlationId = request.correlationId ?? RequestContext.getCorrelationId();
+    const log = OperationLogger.create(this._logger, 'wallet.commit', correlationId)
+      .withWalletId(request.walletId)
+      .withReservationId(request.reservationId);
+    log.start({ reservationId: request.reservationId });
+
     // ─── 1. Load the wallet ────────────────────────────────────────────────
     const walletId = WalletId.from(request.walletId);
     const wallet   = await this._walletRepo.findById(walletId);
 
     if (!wallet) {
+      log.warn('wallet.commit: wallet not found', {});
       return Result.fail(new NotFoundException('Wallet', request.walletId));
     }
 
@@ -101,7 +115,6 @@ export class CommitReservedWalletAmountUseCase
     }
 
     // ─── 4. Settle via the domain aggregate ───────────────────────────────
-    const correlationId = request.correlationId ?? uuidv4();
 
     try {
       wallet.settleReservation(request.reservationId, correlationId);
@@ -116,6 +129,9 @@ export class CommitReservedWalletAmountUseCase
     await this._walletRepo.save(wallet);
 
     // ─── 6. Return ─────────────────────────────────────────────────────────
+    log.success('wallet.commit: reservation settled', {
+      reservedAfter: wallet.toSnapshot().reservedBalance,
+    });
     return Result.ok(
       toCommitReservedWalletAmountResponseDto(wallet, request.reservationId),
     );

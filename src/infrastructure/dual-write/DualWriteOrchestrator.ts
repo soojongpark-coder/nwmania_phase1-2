@@ -9,6 +9,10 @@ import {
   DualWriteOutcome,
   DualWriteOperationDescriptor,
 }                               from './DualWriteModels';
+import {
+  IDualWriteReconciliationLog,
+  DualWriteReconciliationEntry,
+}                               from './DualWriteReconciliation';
 
 /**
  * ┌────────────────────────────────────────────────────────────────────────────┐
@@ -54,15 +58,21 @@ export class DualWriteOrchestrator {
   private readonly _featureFlagService: IFeatureFlagService;
   private readonly _flagName:           string;
   private readonly _logger:             ILogger;
+  private readonly _reconLog?:          IDualWriteReconciliationLog;
+  private readonly _secondaryRetries:   number;
 
   constructor(
     featureFlagService: IFeatureFlagService,
     logger:             ILogger = NULL_LOGGER,
     flagName:           string  = 'DUAL_WRITE',
+    reconLog?:          IDualWriteReconciliationLog,
+    secondaryRetries:   number  = 2,
   ) {
     this._featureFlagService = featureFlagService;
     this._flagName           = flagName;
     this._logger             = logger;
+    this._reconLog           = reconLog;
+    this._secondaryRetries   = secondaryRetries;
   }
 
   /**
@@ -135,21 +145,93 @@ export class DualWriteOrchestrator {
         primaryError:  primary.error,
       });
     } else {
+      // Attempt secondary with retries.
+      let retryAttempts = 0;
       secondary = await this._attemptWrite(
         DualWriteTarget.SECONDARY,
         () => strategy.writeSecondary(input),
       );
 
-      if (secondary.status === 'FAILED') {
-        // ⚠️  Secondary failure is logged but does NOT rollback primary.
-        this._logger.error?.('DualWrite: SECONDARY WRITE FAILED — primary committed, inconsistency possible', {
+      while (secondary.status === 'FAILED' && retryAttempts < this._secondaryRetries) {
+        retryAttempts++;
+        this._logger.warn?.('DualWrite: retrying secondary write', {
           operationId,
-          operationName: descriptor.operationName,
-          entityType:    descriptor.entityType,
-          entityId:      descriptor.entityId,
-          correlationId: descriptor.correlationId,
-          error:         secondary.error,
+          entityId: descriptor.entityId,
+          attempt:  retryAttempts,
+          error:    secondary.error,
         });
+        secondary = await this._attemptWrite(
+          DualWriteTarget.SECONDARY,
+          () => strategy.writeSecondary(input),
+        );
+      }
+
+      if (secondary.status === 'FAILED') {
+        // ⚠️  Secondary failed after all retries — log to reconciliation.
+        this._logger.error?.('DualWrite: SECONDARY WRITE FAILED after retries — reconciliation needed', {
+          operationId,
+          operationName:  descriptor.operationName,
+          entityType:     descriptor.entityType,
+          entityId:       descriptor.entityId,
+          correlationId:  descriptor.correlationId,
+          error:          secondary.error,
+          retryAttempts,
+        });
+
+        // Write reconciliation entry.
+        if (this._reconLog) {
+          const reconEntry: DualWriteReconciliationEntry = {
+            reconciliationId: uuidv4(),
+            operationId,
+            operationName:    descriptor.operationName,
+            entityType:       descriptor.entityType,
+            entityId:         descriptor.entityId,
+            correlationId:    descriptor.correlationId,
+            primaryStatus:    primary.status,
+            secondaryStatus:  secondary.status,
+            secondaryError:   secondary.error ?? 'unknown',
+            retryAttempts,
+            retrySucceeded:   false,
+            status:           'NEEDS_RECONCILIATION',
+            createdAt:        new Date().toISOString(),
+          };
+          try {
+            await this._reconLog.save(reconEntry);
+          } catch (logErr) {
+            this._logger.error?.('DualWrite: failed to save reconciliation entry', {
+              operationId,
+              error: logErr instanceof Error ? logErr.message : String(logErr),
+            });
+          }
+        }
+      } else if (retryAttempts > 0) {
+        // Retry succeeded — log resolved reconciliation.
+        this._logger.info?.('DualWrite: secondary succeeded after retry', {
+          operationId,
+          entityId:      descriptor.entityId,
+          retryAttempts,
+        });
+
+        if (this._reconLog) {
+          const reconEntry: DualWriteReconciliationEntry = {
+            reconciliationId: uuidv4(),
+            operationId,
+            operationName:    descriptor.operationName,
+            entityType:       descriptor.entityType,
+            entityId:         descriptor.entityId,
+            correlationId:    descriptor.correlationId,
+            primaryStatus:    primary.status,
+            secondaryStatus:  secondary.status,
+            secondaryError:   '',
+            retryAttempts,
+            retrySucceeded:   true,
+            status:           'RESOLVED',
+            createdAt:        new Date().toISOString(),
+          };
+          try {
+            await this._reconLog.save(reconEntry);
+          } catch { /* best-effort */ }
+        }
       }
     }
 

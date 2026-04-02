@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ProcessPaymentUseCase } from '../use-cases/ProcessPaymentUseCase';
 import { ApiResponse } from '../../shared/http/ApiResponse';
 import { ValidationException } from '../../shared/domain/exceptions/ApplicationException';
+import { assertOwnership } from '../../infrastructure/auth/ownership-check';
 
 /**
  * Schema for path param + body of the process-payment endpoint.
@@ -128,6 +129,9 @@ export class ProcessPaymentController {
         tradeState:    result.value.trade.state,
         reservationId: result.value.wallet?.reservationId,
       });
+
+      // Ownership check: caller must be the trade's buyer.
+      assertOwnership(result.value.trade.buyerId);
 
       res.status(200).json(ApiResponse.ok(result.value));
     } catch (err) {

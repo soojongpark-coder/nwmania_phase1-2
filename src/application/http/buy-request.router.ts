@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { BuyRequestController } from './BuyRequestController';
+import { authGuard } from '../../infrastructure/auth/auth-guard';
 
 /**
  * Buy-request router.
@@ -16,7 +17,7 @@ import { BuyRequestController } from './BuyRequestController';
 export function createBuyRequestRouter(controller: BuyRequestController): Router {
   const router = Router();
 
-  router.post('/', (req, res, next) =>
+  router.post('/', authGuard, (req, res, next) =>
     controller.initiateBuyRequest(req, res, next),
   );
 

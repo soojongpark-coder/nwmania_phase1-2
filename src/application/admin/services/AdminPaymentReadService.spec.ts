@@ -19,6 +19,7 @@
  *                             expired key, logging
  */
 
+import { jest } from '@jest/globals';
 import { v4 as uuidv4 }                         from 'uuid';
 import { AdminPaymentReadService }               from './AdminPaymentReadService';
 import { InMemoryPaymentRequestRepository }      from '../../../domains/payment/infrastructure/persistence/InMemoryPaymentRequestRepository';

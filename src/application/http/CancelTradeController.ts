@@ -5,6 +5,7 @@ import { ApiResponse }                     from '../../shared/http/ApiResponse';
 import { ValidationException }             from '../../shared/domain/exceptions/ApplicationException';
 import { TradeState }                      from '../../domains/trade/domain/enums/TradeState.enum';
 import { RefundOutcome }                   from '../dtos/CancelTradeResponse.dto';
+import { assertOwnership }                from '../../infrastructure/auth/ownership-check';
 
 // ─── Request schema ───────────────────────────────────────────────────────────
 
@@ -221,6 +222,9 @@ export class CancelTradeController {
 
       // Strip pendingEvents — domain events must never appear in HTTP responses.
       const { trade, refundOutcome } = result.value;
+
+      // Ownership check: caller must be buyer or seller.
+      assertOwnership(trade.buyerId, trade.sellerId);
 
       const httpResponse: HttpCancelTradeResponseDto = {
         trade: {

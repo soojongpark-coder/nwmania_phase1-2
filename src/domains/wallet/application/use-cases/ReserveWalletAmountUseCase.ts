@@ -12,6 +12,10 @@ import {
   ReserveWalletAmountResponseDto,
   toReserveWalletAmountResponseDto,
 } from '../dtos/ReserveWalletAmountResponse.dto';
+import { RequestContext } from '../../../../infrastructure/context/RequestContext';
+import { ILogger } from '../../../../infrastructure/logging/Logger';
+import { NULL_LOGGER } from '../../../../infrastructure/logging/NullLogger';
+import { OperationLogger } from '../../../../infrastructure/logging/OperationLogger';
 
 /**
  * ReserveWalletAmountUseCase — place a hold on a portion of a wallet's funds.
@@ -60,16 +64,25 @@ import {
 export class ReserveWalletAmountUseCase
   implements IUseCase<ReserveWalletAmountRequestDto, ReserveWalletAmountResponseDto>
 {
-  constructor(private readonly _walletRepo: IWalletRepository) {}
+  constructor(
+    private readonly _walletRepo: IWalletRepository,
+    private readonly _logger:     ILogger = NULL_LOGGER,
+  ) {}
 
   async execute(
     request: ReserveWalletAmountRequestDto,
   ): Promise<Result<ReserveWalletAmountResponseDto>> {
+    const correlationId = request.correlationId ?? RequestContext.getCorrelationId();
+    let log = OperationLogger.create(this._logger, 'wallet.reserve', correlationId)
+      .withWalletId(request.walletId);
+    log.start({ referenceId: request.referenceId, amount: request.amount, currency: request.currency });
+
     // ─── 1. Load the wallet ────────────────────────────────────────────────
     const walletId = WalletId.from(request.walletId);
     const wallet   = await this._walletRepo.findById(walletId);
 
     if (!wallet) {
+      log.warn('wallet.reserve: wallet not found', { walletId: request.walletId });
       return Result.fail(new NotFoundException('Wallet', request.walletId));
     }
 
@@ -99,7 +112,6 @@ export class ReserveWalletAmountUseCase
     const amount        = Money.of(request.amount, request.currency);
     const reservationId = uuidv4();
     const expiresAt     = request.expiresAt ? new Date(request.expiresAt) : undefined;
-    const correlationId = request.correlationId ?? uuidv4();
 
     // ─── 4. Call the domain method ─────────────────────────────────────────
     //
@@ -127,6 +139,12 @@ export class ReserveWalletAmountUseCase
     await this._walletRepo.save(wallet);
 
     // ─── 6. Return ─────────────────────────────────────────────────────────
+    log = log.withReservationId(reservationId);
+    log.success('wallet.reserve: completed', {
+      reservationId,
+      availableAfter: wallet.toSnapshot().availableBalance,
+      reservedAfter:  wallet.toSnapshot().reservedBalance,
+    });
     return Result.ok(toReserveWalletAmountResponseDto(wallet, reservationId));
   }
 }

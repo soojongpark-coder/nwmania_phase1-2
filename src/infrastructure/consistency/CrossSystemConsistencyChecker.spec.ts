@@ -1,5 +1,6 @@
 import { CrossSystemConsistencyChecker }  from './CrossSystemConsistencyChecker';
 import { StubLegacySystemConnector }      from './StubLegacySystemConnector';
+import { compareField }                  from './ConsistencyCheckResult';
 import { InMemoryTradeRepository }        from '../../domains/trade/infrastructure/persistence/InMemoryTradeRepository';
 import { InMemoryPaymentRequestRepository } from '../../domains/payment/infrastructure/persistence/InMemoryPaymentRequestRepository';
 import { InMemoryWalletRepository }       from '../../domains/wallet/infrastructure/persistence/InMemoryWalletRepository';
@@ -249,8 +250,6 @@ describe('CrossSystemConsistencyChecker', () => {
   // ─── compareField helper ──────────────────────────────────────────────
 
   describe('compareField()', () => {
-    // Importing directly for isolated testing.
-    const { compareField } = require('./ConsistencyCheckResult');
 
     it('returns MATCH for identical values', () => {
       expect(compareField('test', 'f', 'A', 'A').severity).toBe('MATCH');

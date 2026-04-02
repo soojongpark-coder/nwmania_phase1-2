@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { PilotMonitoringReadService } from './PilotMonitoringReadService';
 import { IPilotMonitoringQueryPort,
          TradeStateCount,

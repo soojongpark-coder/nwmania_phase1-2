@@ -144,7 +144,8 @@ export class InMemoryWalletRepository implements IWalletRepository {
           `InMemoryWalletRepository: duplicate ledger entry id "${entrySnapshot.id}"`,
         );
       }
-      this._ledgerEntries.set(entrySnapshot.id, { ...entrySnapshot });
+      // Freeze to enforce immutability — ledger entries are write-once.
+      this._ledgerEntries.set(entrySnapshot.id, Object.freeze({ ...entrySnapshot }));
     }
   }
 

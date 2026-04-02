@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { CancelTradeUseCase } from './CancelTradeUseCase';
 import { TradeCancellationOrchestrationService } from '../services/TradeCancellationOrchestrationService';
 import { TradeCancellationApplicationEvent } from '../events/TradeCancellationApplicationEvent';

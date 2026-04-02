@@ -2,6 +2,7 @@ import { ITradeRepository } from '../../domains/trade/domain/repository/ITradeRe
 import { IPaymentRequestRepository } from '../../domains/payment/domain/repository/IPaymentRequestRepository';
 import { IPaymentIdempotencyRepository } from '../../domains/payment/domain/repository/IPaymentIdempotencyRepository';
 import { IWalletRepository } from '../../domains/wallet/domain/repository/IWalletRepository';
+import { IWalletReservationRepository } from '../../domains/wallet/domain/repository/IWalletReservationRepository';
 import { IRiskLogRepository } from '../../domains/risk/domain/repository/IRiskLogRepository';
 import { GetTradeUseCase } from '../../domains/trade/application/use-cases/GetTradeUseCase';
 import { GetWalletBalanceUseCase } from '../../domains/wallet/application/use-cases/GetWalletBalanceUseCase';
@@ -30,6 +31,8 @@ import { InMemoryTradeRepository } from '../../domains/trade/infrastructure/pers
 import { InMemoryPaymentRequestRepository } from '../../domains/payment/infrastructure/persistence/InMemoryPaymentRequestRepository';
 import { InMemoryPaymentIdempotencyRepository } from '../../domains/payment/infrastructure/persistence/InMemoryPaymentIdempotencyRepository';
 import { InMemoryWalletRepository } from '../../domains/wallet/infrastructure/persistence/InMemoryWalletRepository';
+import { InMemoryWalletReservationRepository } from '../../domains/wallet/infrastructure/persistence/InMemoryWalletReservationRepository';
+import { InMemoryOperationIdempotencyStore } from '../idempotency/InMemoryOperationIdempotencyStore';
 import { InMemoryNotificationLogRepository } from '../../domains/notification/infrastructure/persistence/InMemoryNotificationLogRepository';
 import { ChannelRoutingNotificationSender } from '../../domains/notification/application/services/ChannelRoutingNotificationSender';
 import { DevSmsSender } from '../../domains/notification/infrastructure/senders/DevSmsSender';
@@ -67,7 +70,8 @@ export interface AppContainer {
   readonly tradeRepo:       ITradeRepository;
   readonly paymentRepo:     IPaymentRequestRepository;
   readonly idempotencyRepo: IPaymentIdempotencyRepository;
-  readonly walletRepo:      IWalletRepository;
+  readonly walletRepo:              IWalletRepository;
+  readonly walletReservationRepo:  IWalletReservationRepository;
   /** Risk decision log — exposed for integration test inspection. */
   readonly riskLogRepo:          IRiskLogRepository;
   /** Notification log — exposed for integration test inspection. */
@@ -125,8 +129,9 @@ export class InMemoryContainer implements AppContainer {
   readonly tradeRepo            = new InMemoryTradeRepository();
   readonly paymentRepo          = new InMemoryPaymentRequestRepository();
   readonly idempotencyRepo      = new InMemoryPaymentIdempotencyRepository();
-  readonly walletRepo           = new InMemoryWalletRepository();
-  readonly riskLogRepo          = new InMemoryRiskLogRepository();
+  readonly walletRepo              = new InMemoryWalletRepository();
+  readonly walletReservationRepo  = new InMemoryWalletReservationRepository();
+  readonly riskLogRepo            = new InMemoryRiskLogRepository();
   readonly notificationLogRepo  = new InMemoryNotificationLogRepository();
 
   // ─── 2. Single-domain use cases ───────────────────────────────────────────
@@ -234,6 +239,8 @@ export class InMemoryContainer implements AppContainer {
     this._riskCheckService,
   );
 
+  private readonly _operationIdempotencyStore = new InMemoryOperationIdempotencyStore();
+
   readonly processPaymentUseCase = new ProcessPaymentUseCase(
     this.tradeRepo,
     this.paymentRepo,
@@ -241,6 +248,8 @@ export class InMemoryContainer implements AppContainer {
     this._reserveUseCase,
     this._releaseUseCase,
     this._riskCheckService,
+    undefined, // logger
+    this._operationIdempotencyStore,
   );
 
   private readonly _tradeCompletionOrchestration = new TradeCompletionOrchestrationService(

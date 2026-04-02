@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { RoutingPolicyEngine } from './RoutingPolicyEngine';
 import { IRoutingRule }         from '../rules/IRoutingRule';
 import { RoutingContext }        from '../model/RoutingContext';

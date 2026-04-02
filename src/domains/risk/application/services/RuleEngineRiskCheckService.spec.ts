@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { RuleEngineRiskCheckService } from './RuleEngineRiskCheckService';
 import { InMemoryRiskLogRepository } from '../../infrastructure/persistence/InMemoryRiskLogRepository';
 import { IRiskRule, RiskRuleOutcome } from '../../domain/rules/IRiskRule';

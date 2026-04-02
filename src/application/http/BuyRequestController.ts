@@ -3,6 +3,7 @@ import { InitiateBuyRequestUseCase } from '../use-cases/InitiateBuyRequestUseCas
 import { InitiateBuyRequestSchema } from '../dtos/InitiateBuyRequestRequest.dto';
 import { ApiResponse } from '../../shared/http/ApiResponse';
 import { ValidationException } from '../../shared/domain/exceptions/ApplicationException';
+import { RequestContext } from '../../infrastructure/context/RequestContext';
 
 /**
  * BuyRequestController — HTTP adapter for the cross-domain buy request flow.
@@ -109,15 +110,22 @@ export class BuyRequestController {
         throw new ValidationException('Invalid request body', details);
       }
 
+      // ─── 1b. Override buyerId from authenticated session ───────────────
+      const authenticatedUserId = RequestContext.getUserId();
+      const requestData = {
+        ...parsed.data,
+        buyerId: authenticatedUserId ?? parsed.data.buyerId,
+      };
+
       req.log.info('Initiating buy request', {
-        buyerId:       parsed.data.buyerId,
-        sellerId:      parsed.data.sellerId,
-        tradeType:     parsed.data.tradeType,
-        paymentMethod: parsed.data.paymentMethod,
+        buyerId:       requestData.buyerId,
+        sellerId:      requestData.sellerId,
+        tradeType:     requestData.tradeType,
+        paymentMethod: requestData.paymentMethod,
       });
 
       // ─── 2. Execute use case ─────────────────────────────────────────────
-      const result = await this._initiateUseCase.execute(parsed.data);
+      const result = await this._initiateUseCase.execute(requestData);
 
       // ─── 3. Map Result to HTTP response ──────────────────────────────────
       if (result.isFailure) {

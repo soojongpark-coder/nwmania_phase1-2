@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { WalletController } from './WalletController';
+import { authGuard } from '../../../../infrastructure/auth/auth-guard';
 
 /**
  * Wallet domain router.
@@ -25,7 +26,7 @@ import { WalletController } from './WalletController';
 export function createWalletRouter(controller: WalletController): Router {
   const router = Router();
 
-  router.get('/:walletId/balance', (req, res, next) =>
+  router.get('/:walletId/balance', authGuard, (req, res, next) =>
     controller.getWalletBalance(req, res, next),
   );
 

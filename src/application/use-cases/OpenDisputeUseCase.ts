@@ -66,7 +66,7 @@ export class OpenDisputeUseCase {
     request: OpenDisputeRequestDto,
   ): Promise<Result<OpenDisputeResponseDto>> {
     const correlationId = RequestContext.getCorrelationId();
-    const log = OperationLogger.create(this._logger, 'dispute.open', correlationId)
+    let log = OperationLogger.create(this._logger, 'dispute.open', correlationId)
       .withTradeId(request.tradeId);
     log.start({ raisedBy: request.raisedByUserId, reason: request.reason });
 
@@ -128,6 +128,9 @@ export class OpenDisputeUseCase {
       description:    request.description,
       correlationId,
     });
+
+    // Enrich log with dispute and trade IDs.
+    log = log.withDisputeId(dispute.id.value);
 
     // ─── 7. Persist both ────────────────────────────────────────────────
 

@@ -3,6 +3,7 @@ import { CreateListingUseCase }            from '../../application/use-cases/Cre
 import { CreateListingRequestSchema }      from '../../application/dtos/CreateListingRequest.dto';
 import { ApiResponse }                     from '../../../../shared/http/ApiResponse';
 import { ValidationException }             from '../../../../shared/domain/exceptions/ApplicationException';
+import { RequestContext }                  from '../../../../infrastructure/context/RequestContext';
 
 /**
  * ListingController — HTTP adapter for the Listing domain.
@@ -118,8 +119,15 @@ export class ListingController {
         throw new ValidationException('Invalid request body', details);
       }
 
+      // ─── 1b. Override sellerId from authenticated session ──────────────
+      const authenticatedUserId = RequestContext.getUserId();
+      const requestData = {
+        ...parsed.data,
+        sellerId: authenticatedUserId ?? parsed.data.sellerId,
+      };
+
       // ─── 2. Execute the use case ─────────────────────────────────────────
-      const result = await this._createListing.execute(parsed.data);
+      const result = await this._createListing.execute(requestData);
 
       // ─── 3. Map Result to HTTP response ──────────────────────────────────
       //

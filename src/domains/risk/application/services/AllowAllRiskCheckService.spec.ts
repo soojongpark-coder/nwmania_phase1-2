@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { AllowAllRiskCheckService } from './AllowAllRiskCheckService';
 import { InMemoryRiskLogRepository } from '../../infrastructure/persistence/InMemoryRiskLogRepository';
 import { RiskDecisionType } from '../../domain/enums/RiskDecisionType.enum';

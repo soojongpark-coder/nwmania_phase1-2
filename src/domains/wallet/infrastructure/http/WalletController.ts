@@ -3,6 +3,7 @@ import { GetWalletBalanceUseCase } from '../../application/use-cases/GetWalletBa
 import { GetWalletBalanceRequestSchema } from '../../application/dtos/GetWalletBalanceRequest.dto';
 import { ApiResponse } from '../../../../shared/http/ApiResponse';
 import { ValidationException } from '../../../../shared/domain/exceptions/ApplicationException';
+import { assertOwnership } from '../../../../infrastructure/auth/ownership-check';
 
 /**
  * WalletController — HTTP adapter for the Wallet domain.
@@ -99,6 +100,9 @@ export class WalletController {
           ));
         return;
       }
+
+      // Ownership check: caller must be the wallet owner.
+      assertOwnership(result.value.userId);
 
       res.status(200).json(ApiResponse.ok(result.value));
     } catch (err) {

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { ProcessPaymentController } from './ProcessPaymentController';
+import { authGuard } from '../../infrastructure/auth/auth-guard';
 
 /**
  * Payment-processing router.
@@ -17,7 +18,7 @@ import { ProcessPaymentController } from './ProcessPaymentController';
 export function createPaymentProcessingRouter(controller: ProcessPaymentController): Router {
   const router = Router();
 
-  router.post('/:paymentRequestId/process', (req, res, next) =>
+  router.post('/:paymentRequestId/process', authGuard, (req, res, next) =>
     controller.processPayment(req, res, next),
   );
 

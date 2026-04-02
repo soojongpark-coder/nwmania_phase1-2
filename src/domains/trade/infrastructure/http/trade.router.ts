@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { TradeController } from './TradeController';
+import { authGuard } from '../../../../infrastructure/auth/auth-guard';
 
 /**
  * Trade domain router.
@@ -21,11 +22,11 @@ import { TradeController } from './TradeController';
 export function createTradeRouter(controller: TradeController): Router {
   const router = Router();
 
-  router.post('/', (req, res, next) =>
+  router.post('/', authGuard, (req, res, next) =>
     controller.createTrade(req, res, next),
   );
 
-  router.get('/:id', (req, res, next) =>
+  router.get('/:id', authGuard, (req, res, next) =>
     controller.getTrade(req, res, next),
   );
 

@@ -11,6 +11,10 @@ import {
   ReleaseReservedWalletAmountResponseDto,
   toReleaseReservedWalletAmountResponseDto,
 } from '../dtos/ReleaseReservedWalletAmountResponse.dto';
+import { RequestContext } from '../../../../infrastructure/context/RequestContext';
+import { ILogger } from '../../../../infrastructure/logging/Logger';
+import { NULL_LOGGER } from '../../../../infrastructure/logging/NullLogger';
+import { OperationLogger } from '../../../../infrastructure/logging/OperationLogger';
 
 /**
  * ReleaseReservedWalletAmountUseCase — cancel a reservation, returning the held
@@ -65,16 +69,26 @@ import {
 export class ReleaseReservedWalletAmountUseCase
   implements IUseCase<ReleaseReservedWalletAmountRequestDto, ReleaseReservedWalletAmountResponseDto>
 {
-  constructor(private readonly _walletRepo: IWalletRepository) {}
+  constructor(
+    private readonly _walletRepo: IWalletRepository,
+    private readonly _logger:     ILogger = NULL_LOGGER,
+  ) {}
 
   async execute(
     request: ReleaseReservedWalletAmountRequestDto,
   ): Promise<Result<ReleaseReservedWalletAmountResponseDto>> {
+    const correlationId = request.correlationId ?? RequestContext.getCorrelationId();
+    const log = OperationLogger.create(this._logger, 'wallet.release', correlationId)
+      .withWalletId(request.walletId)
+      .withReservationId(request.reservationId);
+    log.start({ reservationId: request.reservationId });
+
     // ─── 1. Load the wallet ────────────────────────────────────────────────
     const walletId = WalletId.from(request.walletId);
     const wallet   = await this._walletRepo.findById(walletId);
 
     if (!wallet) {
+      log.warn('wallet.release: wallet not found', {});
       return Result.fail(new NotFoundException('Wallet', request.walletId));
     }
 
@@ -101,7 +115,6 @@ export class ReleaseReservedWalletAmountUseCase
     }
 
     // ─── 4. Release via the domain aggregate ──────────────────────────────
-    const correlationId = request.correlationId ?? uuidv4();
 
     try {
       wallet.releaseReservation(request.reservationId, correlationId);
@@ -116,6 +129,9 @@ export class ReleaseReservedWalletAmountUseCase
     await this._walletRepo.save(wallet);
 
     // ─── 6. Return ─────────────────────────────────────────────────────────
+    log.success('wallet.release: reservation released', {
+      availableAfter: wallet.toSnapshot().availableBalance,
+    });
     return Result.ok(
       toReleaseReservedWalletAmountResponseDto(wallet, request.reservationId),
     );

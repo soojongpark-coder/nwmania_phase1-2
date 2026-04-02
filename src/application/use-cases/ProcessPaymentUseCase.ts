@@ -30,6 +30,8 @@ import {
   PaymentChargeFailedException,
   UnsupportedPaymentMethodException,
 } from '../exceptions/ProcessPaymentExceptions';
+import { OperationIdempotencyGuard } from '../../infrastructure/idempotency/OperationIdempotencyGuard';
+import { IOperationIdempotencyStore } from '../../infrastructure/idempotency/IOperationIdempotencyStore';
 
 /**
  * ProcessPaymentUseCase — cross-domain orchestrator for the payment processing flow.
@@ -114,6 +116,8 @@ import {
  * // result.value: ProcessPaymentResponseDto
  */
 export class ProcessPaymentUseCase {
+  private readonly _idempotencyGuard?: OperationIdempotencyGuard;
+
   constructor(
     private readonly _tradeRepo:          ITradeRepository,
     private readonly _paymentRepo:         IPaymentRequestRepository,
@@ -122,9 +126,36 @@ export class ProcessPaymentUseCase {
     private readonly _releaseUseCase:      ReleaseReservedWalletAmountUseCase,
     private readonly _riskCheckService:    IRiskCheckService,
     private readonly _logger:             ILogger = NULL_LOGGER,
-  ) {}
+    idempotencyStore?:                    IOperationIdempotencyStore,
+  ) {
+    if (idempotencyStore) {
+      this._idempotencyGuard = new OperationIdempotencyGuard(idempotencyStore);
+    }
+  }
 
   async execute(
+    request: ProcessPaymentRequestDto,
+  ): Promise<Result<ProcessPaymentResponseDto>> {
+    // ─── Idempotency guard ──────────────────────────────────────────────
+    // Uses paymentRequestId as the natural idempotency key.
+    // If the same paymentRequestId is submitted twice:
+    //   - PROCESSING → 409 (in-flight duplicate)
+    //   - COMPLETED  → replay cached response
+    //   - FAILED     → allow retry
+    if (this._idempotencyGuard) {
+      return this._idempotencyGuard.execute(
+        request.paymentRequestId,
+        'payment.process',
+        () => this._executeCore(request),
+        (dto) => JSON.stringify(dto),
+        (json) => JSON.parse(json) as ProcessPaymentResponseDto,
+      );
+    }
+
+    return this._executeCore(request);
+  }
+
+  private async _executeCore(
     request: ProcessPaymentRequestDto,
   ): Promise<Result<ProcessPaymentResponseDto>> {
     const correlationId = RequestContext.getCorrelationId();

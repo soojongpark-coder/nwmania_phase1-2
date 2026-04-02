@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { InProcessEventBus }   from './InProcessEventBus';
 import { IEventHandler }       from '../../domain/events/IEventHandler';
 import { IDomainEvent }        from '../../domain/base/DomainEvent';

@@ -1,6 +1,16 @@
 import express, { Application } from 'express';
+import { toNodeHandler } from 'better-auth/node';
 import { requestContext } from './infrastructure/http/middleware/requestLogger';
 import { errorHandler } from './infrastructure/http/middleware/errorHandler';
+import {
+  helmetMiddleware,
+  corsMiddleware,
+  apiRateLimiter,
+  auditLogMiddleware,
+  getBodySizeLimit,
+  setAuditEventStore,
+} from './infrastructure/http/middleware/security';
+import { InMemoryAuditEventStore } from './infrastructure/audit/InMemoryAuditEventStore';
 import { createRootRouter } from './infrastructure/http/router';
 import { HealthController } from './infrastructure/health/HealthController';
 import { HealthService } from './infrastructure/health/HealthService';
@@ -8,6 +18,8 @@ import { EnvFeatureFlagService } from './infrastructure/feature-flags/EnvFeature
 import { DatabaseRegistry } from './infrastructure/database/connections/DatabaseRegistry';
 import { appConfig } from './infrastructure/config/AppConfig';
 import { AppContainer, InMemoryContainer } from './infrastructure/container/AppContainer';
+import { auth } from './infrastructure/auth/auth';
+import { sessionMiddleware } from './infrastructure/auth/auth-middleware';
 
 /**
  * Application factory.
@@ -31,19 +43,48 @@ export interface AppInstance {
   app: Application;
   registry: DatabaseRegistry;
   container: AppContainer;
+  auditEventStore: InMemoryAuditEventStore;
 }
 
 export function createApp(container?: AppContainer): AppInstance {
   const expressApp = express();
 
-  // ─── Built-in middleware ───────────────────────────────────────────────────
-  expressApp.use(express.json({ limit: '1mb' }));
-  expressApp.use(express.urlencoded({ extended: true }));
+  // ─── 1. Security headers (outermost — applies to every response) ──────
+  expressApp.use(helmetMiddleware);
 
-  // ─── Request context + logging ────────────────────────────────────────────
-  // Must be first — seeds AsyncLocalStorage so all downstream code can read
+  // ─── 2. CORS (must run before any route handler) ──────────────────────
+  expressApp.use(corsMiddleware);
+
+  // ─── 3. Request context + logging ─────────────────────────────────────
+  // Seeds AsyncLocalStorage so all downstream code can read
   // correlationId / requestId without threading it through signatures.
   expressApp.use(requestContext);
+
+  // ─── 4. Audit event store + audit logging ──────────────────────────────
+  // The audit event store captures security-relevant responses (401, 403, 429)
+  // so the pilot dashboard can query them without parsing log files.
+  const auditEventStore = new InMemoryAuditEventStore();
+  setAuditEventStore(auditEventStore);
+  expressApp.use(auditLogMiddleware);
+
+  // ─── 5. Rate limiting ─────────────────────────────────────────────────
+  // Per-IP throttle. Skipped in test environment.
+  expressApp.use('/api/', apiRateLimiter);
+
+  // ─── 6. Better Auth handler ───────────────────────────────────────────
+  // Catches all /api/auth/* routes (signup, login, session, etc.)
+  // MUST be before express.json() — Better Auth parses its own body.
+  expressApp.all('/api/auth/*', toNodeHandler(auth));
+
+  // ─── 7. Body parsing (configurable size limit) ────────────────────────
+  // Placed AFTER Better Auth handler to avoid interfering with auth body parsing.
+  expressApp.use(express.json({ limit: getBodySizeLimit() }));
+  expressApp.use(express.urlencoded({ extended: true, limit: getBodySizeLimit() }));
+
+  // ─── 8. Session middleware ────────────────────────────────────────────
+  // Extracts authenticated user from Better Auth session and sets
+  // RequestContext.setUserId(). Does NOT block — just identifies.
+  expressApp.use(sessionMiddleware);
 
   // ─── Infrastructure services ──────────────────────────────────────────────
   const registry = new DatabaseRegistry(appConfig.database);
@@ -66,7 +107,7 @@ export function createApp(container?: AppContainer): AppInstance {
   const resolvedContainer = container ?? new InMemoryContainer();
 
   // ─── Routes ───────────────────────────────────────────────────────────────
-  expressApp.use(createRootRouter(healthController, resolvedContainer));
+  expressApp.use(createRootRouter(healthController, resolvedContainer, auditEventStore));
 
   // ─── 404 handler (after all routes) ───────────────────────────────────────
   expressApp.use((_req, res) => {
@@ -80,5 +121,5 @@ export function createApp(container?: AppContainer): AppInstance {
   // ─── Global error handler (must be last) ──────────────────────────────────
   expressApp.use(errorHandler);
 
-  return { app: expressApp, registry, container: resolvedContainer };
+  return { app: expressApp, registry, container: resolvedContainer, auditEventStore };
 }

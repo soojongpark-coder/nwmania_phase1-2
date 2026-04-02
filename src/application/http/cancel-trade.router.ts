@@ -1,5 +1,6 @@
 import { Router }                 from 'express';
 import { CancelTradeController }  from './CancelTradeController';
+import { authGuard }              from '../../infrastructure/auth/auth-guard';
 
 /**
  * createCancelTradeRouter — mounts the trade cancellation endpoint.
@@ -24,6 +25,7 @@ export function createCancelTradeRouter(
 
   router.post(
     '/:tradeId/cancel',
+    authGuard,
     (req, res, next) => controller.cancelTrade(req, res, next),
   );
 

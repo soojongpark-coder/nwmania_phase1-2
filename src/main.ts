@@ -16,8 +16,22 @@ import { createApp } from './app';
 import { appConfig } from './infrastructure/config/AppConfig';
 import { logger } from './infrastructure/logging/Logger';
 import { DatabaseRegistry } from './infrastructure/database/connections/DatabaseRegistry';
+import { verifyAuthConfig } from './infrastructure/auth/auth-startup-check';
 
 async function bootstrap(): Promise<void> {
+  // ─── Auth configuration check (fail fast) ──────────────────────────────
+  const authCheck = verifyAuthConfig();
+  for (const w of authCheck.warnings) {
+    logger.warn(`[AUTH] ${w}`);
+  }
+  if (!authCheck.ok) {
+    for (const e of authCheck.errors) {
+      logger.fatal(`[AUTH] ${e}`);
+    }
+    logger.fatal('[AUTH] Auth configuration check FAILED. Fix the errors above and restart.');
+    process.exit(1);
+  }
+
   const { app, registry } = createApp();
   const server = http.createServer(app);
 

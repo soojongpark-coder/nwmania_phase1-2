@@ -1,5 +1,6 @@
 import { Router }                  from 'express';
 import { CompleteTradeController } from './CompleteTradeController';
+import { authGuard }               from '../../infrastructure/auth/auth-guard';
 
 /**
  * createCompleteTradeRouter — mounts the trade completion endpoint.
@@ -24,6 +25,7 @@ export function createCompleteTradeRouter(
 
   router.post(
     '/:tradeId/complete',
+    authGuard,
     (req, res, next) => controller.completeTrade(req, res, next),
   );
 

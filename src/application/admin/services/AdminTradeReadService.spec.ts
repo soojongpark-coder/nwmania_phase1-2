@@ -16,6 +16,7 @@
  *   getLinkedPaymentId    — payment present, payment absent, not-found
  */
 
+import { jest } from '@jest/globals';
 import { AdminTradeReadService }              from './AdminTradeReadService';
 import { InMemoryTradeRepository }            from '../../../domains/trade/infrastructure/persistence/InMemoryTradeRepository';
 import { InMemoryTradeStateHistoryRepository } from '../../../domains/trade/infrastructure/persistence/InMemoryTradeStateHistoryRepository';
@@ -88,17 +89,17 @@ function makePaymentStub(paymentId: string, status: string) {
  */
 function makePaymentRepo(
   payment?: ReturnType<typeof makePaymentStub>,
-): jest.Mocked<IPaymentRequestRepository> {
+): any {
   return {
-    findById:            jest.fn().mockResolvedValue(undefined),
-    findByTradeId:       jest.fn().mockResolvedValue(payment ?? undefined),
-    findByPayerId:       jest.fn().mockResolvedValue([]),
-    findByStatus:        jest.fn().mockResolvedValue([]),
-    findByIdempotencyKey: jest.fn().mockResolvedValue(undefined),
-    existsById:          jest.fn().mockResolvedValue(false),
-    existsByTradeId:     jest.fn().mockResolvedValue(false),
-    save:                jest.fn().mockResolvedValue(undefined),
-  } as jest.Mocked<IPaymentRequestRepository>;
+    findById:            jest.fn<any>().mockResolvedValue(undefined),
+    findByTradeId:       jest.fn<any>().mockResolvedValue(payment ?? undefined),
+    findByPayerId:       jest.fn<any>().mockResolvedValue([]),
+    findByStatus:        jest.fn<any>().mockResolvedValue([]),
+    findByIdempotencyKey: jest.fn<any>().mockResolvedValue(undefined),
+    existsById:          jest.fn<any>().mockResolvedValue(false),
+    existsByTradeId:     jest.fn<any>().mockResolvedValue(false),
+    save:                jest.fn<any>().mockResolvedValue(undefined),
+  };
 }
 
 /**

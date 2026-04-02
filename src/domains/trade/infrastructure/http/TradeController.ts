@@ -7,6 +7,8 @@ import {
 import { GetTradeRequestSchema } from '../../application/dtos/GetTradeRequest.dto';
 import { ApiResponse } from '../../../../shared/http/ApiResponse';
 import { ValidationException } from '../../../../shared/domain/exceptions/ApplicationException';
+import { RequestContext } from '../../../../infrastructure/context/RequestContext';
+import { assertOwnership } from '../../../../infrastructure/auth/ownership-check';
 
 /**
  * TradeController — HTTP adapter for the Trade domain.
@@ -97,8 +99,15 @@ export class TradeController {
         throw new ValidationException('Invalid request body', details);
       }
 
+      // ─── 1b. Override buyerId from authenticated session ───────────────
+      const authenticatedUserId = RequestContext.getUserId();
+      const requestData = {
+        ...parsed.data,
+        buyerId: authenticatedUserId ?? parsed.data.buyerId,
+      };
+
       // ─── 2. Execute the use case ─────────────────────────────────────────
-      const result = await this._createTrade.execute(parsed.data);
+      const result = await this._createTrade.execute(requestData);
 
       // ─── 3. Map Result to HTTP response ──────────────────────────────────
       if (result.isFailure) {
@@ -185,6 +194,9 @@ export class TradeController {
           ));
         return;
       }
+
+      // ─── 3b. Ownership check: caller must be buyer or seller ────────────
+      assertOwnership(result.value.buyerId, result.value.sellerId);
 
       res.status(200).json(ApiResponse.ok(result.value));
     } catch (err) {

@@ -21,6 +21,7 @@
  *   Happy path and input-validation tests live in CompleteTradeUseCase.spec.ts.
  */
 
+import { jest } from '@jest/globals';
 import { TradeCompletionOrchestrationService } from './TradeCompletionOrchestrationService';
 import {
   TradeNotInEscrowException,

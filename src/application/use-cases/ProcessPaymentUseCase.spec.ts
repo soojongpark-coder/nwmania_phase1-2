@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { v4 as uuidv4 } from 'uuid';
 import { ProcessPaymentUseCase } from './ProcessPaymentUseCase';
 import { ProcessPaymentRequestDto } from '../dtos/ProcessPaymentRequest.dto';

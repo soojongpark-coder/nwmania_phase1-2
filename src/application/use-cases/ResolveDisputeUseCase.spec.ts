@@ -1,7 +1,9 @@
 import { ResolveDisputeUseCase }      from './ResolveDisputeUseCase';
 import { ResolutionOutcome }         from '../dtos/ResolveDisputeRequest.dto';
+import { FinancialOutcome }          from '../dtos/DisputeFinancialOutcome';
 import { InMemoryTradeRepository }   from '../../domains/trade/infrastructure/persistence/InMemoryTradeRepository';
 import { InMemoryDisputeRepository } from '../../domains/dispute/infrastructure/persistence/InMemoryDisputeRepository';
+import { InMemoryDisputeResolutionAuditRepository } from '../dispute/InMemoryDisputeResolutionAuditRepository';
 import { Trade }                     from '../../domains/trade/domain/entities/Trade.entity';
 import { Dispute }                   from '../../domains/dispute/domain/entities/Dispute.entity';
 import { TradeType }                 from '../../domains/trade/domain/enums/TradeType.enum';
@@ -75,12 +77,14 @@ async function seedDisputeUnderReview(
 
 let tradeRepo:   InMemoryTradeRepository;
 let disputeRepo: InMemoryDisputeRepository;
+let auditRepo:   InMemoryDisputeResolutionAuditRepository;
 let useCase:     ResolveDisputeUseCase;
 
 beforeEach(() => {
   tradeRepo   = new InMemoryTradeRepository();
   disputeRepo = new InMemoryDisputeRepository();
-  useCase     = new ResolveDisputeUseCase(disputeRepo, tradeRepo);
+  auditRepo   = new InMemoryDisputeResolutionAuditRepository();
+  useCase     = new ResolveDisputeUseCase(disputeRepo, tradeRepo, auditRepo);
 });
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
@@ -358,6 +362,151 @@ describe('ResolveDisputeUseCase', () => {
       expect(dto.tradeImpact).toBeDefined();
       expect(dto.settlementIntent).toBeDefined();
       expect(dto.pendingEvents).toBeDefined();
+    });
+  });
+
+  // ─── Role authorization ───────────────────────────────────────────────
+
+  describe('role authorization', () => {
+    it('rejects resolution from unauthorized role', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      const result = await withContext(() =>
+        useCase.execute({
+          disputeId:    dispute.id.value,
+          resolvedBy:   'some_user',
+          outcome:      ResolutionOutcome.BUYER_FAVOR,
+          reason:       'Should not work',
+          resolverRole: 'customer', // not authorized
+        }),
+      );
+
+      expect(result.isFailure).toBe(true);
+      expect((result.error as any).code).toBe('FORBIDDEN');
+    });
+
+    it('accepts resolution from admin role', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      const result = await withContext(() =>
+        useCase.execute({
+          disputeId:    dispute.id.value,
+          resolvedBy:   ADMIN_ID,
+          outcome:      ResolutionOutcome.BUYER_FAVOR,
+          reason:       'Admin resolved',
+          resolverRole: 'admin',
+        }),
+      );
+
+      expect(result.isSuccess).toBe(true);
+    });
+
+    it('accepts resolution from fraud_reviewer role', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      const result = await withContext(() =>
+        useCase.execute({
+          disputeId:    dispute.id.value,
+          resolvedBy:   ADMIN_ID,
+          outcome:      ResolutionOutcome.SELLER_FAVOR,
+          reason:       'Fraud reviewer resolved',
+          resolverRole: 'fraud_reviewer',
+        }),
+      );
+
+      expect(result.isSuccess).toBe(true);
+    });
+
+    it('logs rejected attempt to audit repository', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      await withContext(() =>
+        useCase.execute({
+          disputeId:    dispute.id.value,
+          resolvedBy:   'bad_actor',
+          outcome:      ResolutionOutcome.BUYER_FAVOR,
+          reason:       'Unauthorized',
+          resolverRole: 'seller',
+        }),
+      );
+
+      expect(auditRepo.size).toBe(1);
+      expect(auditRepo._store[0].status).toBe('REJECTED');
+      expect(auditRepo._store[0].resolverRole).toBe('seller');
+    });
+  });
+
+  // ─── Idempotent resolution ────────────────────────────────────────────
+
+  describe('idempotent resolution', () => {
+    it('returns success on second resolution of already-resolved dispute', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      // First resolution.
+      await withContext(() =>
+        useCase.execute({
+          disputeId:  dispute.id.value,
+          resolvedBy: ADMIN_ID,
+          outcome:    ResolutionOutcome.BUYER_FAVOR,
+          reason:     'First resolution',
+        }),
+      );
+
+      // Second resolution — same dispute, already resolved.
+      const result = await withContext(() =>
+        useCase.execute({
+          disputeId:  dispute.id.value,
+          resolvedBy: ADMIN_ID,
+          outcome:    ResolutionOutcome.BUYER_FAVOR,
+          reason:     'Duplicate attempt',
+        }),
+      );
+
+      // Should succeed (idempotent replay), not throw.
+      expect(result.isSuccess).toBe(true);
+      expect(result.value.dispute.state).toBe(DisputeState.RESOLVED_BUYER);
+    });
+  });
+
+  // ─── Audit logging ────────────────────────────────────────────────────
+
+  describe('audit logging', () => {
+    it('creates audit entry on successful resolution', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      await withContext(() =>
+        useCase.execute({
+          disputeId:        dispute.id.value,
+          resolvedBy:       ADMIN_ID,
+          outcome:          ResolutionOutcome.BUYER_FAVOR,
+          reason:           'Seller did not deliver',
+          financialOutcome: FinancialOutcome.FULL_REFUND,
+          resolverRole:     'admin',
+        }),
+      );
+
+      expect(auditRepo.size).toBe(1);
+      const entry = auditRepo._store[0];
+      expect(entry.status).toBe('ACCEPTED');
+      expect(entry.financialOutcome).toBe(FinancialOutcome.FULL_REFUND);
+      expect(entry.resolverRole).toBe('admin');
+      expect(entry.disputeId).toBe(dispute.id.value);
+    });
+
+    it('audit entry includes financial outcome RELEASE_TO_SELLER', async () => {
+      const { dispute } = await seedDisputeUnderReview(tradeRepo, disputeRepo);
+
+      await withContext(() =>
+        useCase.execute({
+          disputeId:        dispute.id.value,
+          resolvedBy:       ADMIN_ID,
+          outcome:          ResolutionOutcome.SELLER_FAVOR,
+          reason:           'Delivery confirmed',
+          financialOutcome: FinancialOutcome.RELEASE_TO_SELLER,
+        }),
+      );
+
+      expect(auditRepo._store[0].financialOutcome).toBe(FinancialOutcome.RELEASE_TO_SELLER);
     });
   });
 });

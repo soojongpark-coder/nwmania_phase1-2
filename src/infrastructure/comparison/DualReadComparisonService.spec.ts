@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { DualReadComparisonService } from './DualReadComparisonService';
 import { NoOpLegacyReader }          from './NoOpLegacyReader';
 import { ILegacyReader }             from './ILegacyReader';

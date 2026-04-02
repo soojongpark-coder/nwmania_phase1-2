@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { InitiateBuyRequestUseCase } from './InitiateBuyRequestUseCase';
 import { InitiateBuyRequestDto } from '../dtos/InitiateBuyRequestRequest.dto';
 import { InMemoryTradeRepository } from '../../domains/trade/infrastructure/persistence/InMemoryTradeRepository';

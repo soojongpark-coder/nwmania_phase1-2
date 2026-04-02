@@ -33,6 +33,7 @@
  *     - Logging
  */
 
+import { jest } from '@jest/globals';
 import { AdminWalletReadService }             from './AdminWalletReadService';
 import { InMemoryWalletRepository }           from '../../../domains/wallet/infrastructure/persistence/InMemoryWalletRepository';
 import { InMemoryWalletLedgerRepository }     from '../../../domains/wallet/infrastructure/persistence/InMemoryWalletLedgerRepository';

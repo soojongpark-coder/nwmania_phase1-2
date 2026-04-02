@@ -15,7 +15,18 @@ import { createPaymentProcessingRouter } from '../../application/http/payment-pr
 import { createCompleteTradeRouter }   from '../../application/http/complete-trade.router';
 import { createCancelTradeRouter }     from '../../application/http/cancel-trade.router';
 import { AdminController }             from '../../application/admin/http/AdminController';
+import { PilotStatusController }       from '../../application/admin/http/PilotStatusController';
 import { createAdminRouter }           from '../../application/admin/http/admin.router';
+import { PlatformConsistencyDashboardService } from '../diagnostics/PlatformConsistencyDashboardService';
+import { PlatformStabilityDiagnosticsService } from '../diagnostics/PlatformStabilityDiagnosticsService';
+import { DanglingReservationsCheck }   from '../diagnostics/checks/DanglingReservationsCheck';
+import { TradePaymentConsistencyCheck } from '../diagnostics/checks/TradePaymentConsistencyCheck';
+import { StaleTradesCheck }            from '../diagnostics/checks/StaleTradesCheck';
+import { PilotDashboardService }       from '../../query/pilot-dashboard/PilotDashboardService';
+import { InMemoryDisputeRepository }   from '../../domains/dispute/infrastructure/persistence/InMemoryDisputeRepository';
+import { IAuditEventStore }            from '../audit/IAuditEventStore';
+import { ICorrectionLogRepository }    from '../../application/admin/corrections/ICorrectionLogRepository';
+import { InMemoryCorrectionLogRepository } from '../../application/admin/corrections/InMemoryCorrectionLogRepository';
 
 /**
  * Root application router.
@@ -46,6 +57,8 @@ import { createAdminRouter }           from '../../application/admin/http/admin.
 export function createRootRouter(
   healthController: HealthController,
   container: AppContainer,
+  auditEventStore?: IAuditEventStore,
+  correctionLogRepo?: ICorrectionLogRepository,
 ): Router {
   const router = Router();
 
@@ -96,7 +109,38 @@ export function createRootRouter(
     container.getAdminWalletDetailUseCase,
     container.getAdminReservationDetailUseCase,
   );
-  router.use('/api/v1/admin', createAdminRouter(adminController));
+
+  // ─── Pilot status controller ──────────────────────────────────────────────
+  const consistencyDashboard = new PlatformConsistencyDashboardService(
+    container.tradeRepo,
+    container.paymentRepo,
+    container.walletReservationRepo,
+  );
+  const stabilityDiagnostics = new PlatformStabilityDiagnosticsService([
+    new DanglingReservationsCheck(container.walletReservationRepo),
+    new TradePaymentConsistencyCheck(container.tradeRepo, container.paymentRepo),
+    new StaleTradesCheck(container.tradeRepo),
+  ]);
+  const disputeRepo = new InMemoryDisputeRepository();
+  const resolvedCorrectionLog = correctionLogRepo ?? new InMemoryCorrectionLogRepository();
+  const pilotDashboardService = new PilotDashboardService(
+    container.tradeRepo,
+    container.paymentRepo,
+    container.walletRepo,
+    container.walletReservationRepo,
+    disputeRepo,
+    undefined,        // reconLog — set when dual-write is enabled
+    undefined,        // logger
+    auditEventStore,
+    resolvedCorrectionLog,
+  );
+  const pilotStatusController = new PilotStatusController(
+    consistencyDashboard,
+    stabilityDiagnostics,
+    pilotDashboardService,
+  );
+
+  router.use('/api/v1/admin', createAdminRouter(adminController, pilotStatusController));
 
   return router;
 }

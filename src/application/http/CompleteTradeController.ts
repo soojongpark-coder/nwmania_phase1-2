@@ -5,6 +5,7 @@ import { ApiResponse }                     from '../../shared/http/ApiResponse';
 import { ValidationException }             from '../../shared/domain/exceptions/ApplicationException';
 import { TradeState }                      from '../../domains/trade/domain/enums/TradeState.enum';
 import { ReservationStatus }               from '../../domains/wallet/domain/enums/ReservationStatus.enum';
+import { assertOwnership }                from '../../infrastructure/auth/ownership-check';
 
 // ─── Request schema ───────────────────────────────────────────────────────────
 
@@ -189,6 +190,9 @@ export class CompleteTradeController {
 
       // Strip pendingEvents — domain events must never appear in HTTP responses.
       const { trade, settlement } = result.value;
+
+      // Ownership check: caller must be buyer or seller.
+      assertOwnership(trade.buyerId, trade.sellerId);
 
       const httpResponse: HttpCompleteTradeResponseDto = {
         trade: {

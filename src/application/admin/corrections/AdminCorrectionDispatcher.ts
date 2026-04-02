@@ -3,6 +3,7 @@ import { NotFoundException }         from '../../../shared/domain/exceptions/App
 import { ValidationException }       from '../../../shared/domain/exceptions/ApplicationException';
 import { ILogger }                   from '../../../infrastructure/logging/Logger';
 import { NULL_LOGGER }               from '../../../infrastructure/logging/NullLogger';
+import { OperationLogger }           from '../../../infrastructure/logging/OperationLogger';
 import {
   IAdminCorrectionAction,
   AdminCorrectionCommand,
@@ -95,7 +96,8 @@ export class AdminCorrectionDispatcher {
    * 5. Return the result
    */
   async dispatch(command: AdminCorrectionCommand): Promise<Result<AdminCorrectionResult>> {
-    this._logger.info?.('AdminCorrection: dispatching', {
+    const log = OperationLogger.create(this._logger, 'admin.correction', command.correlationId);
+    log.start({
       actionType: command.actionType,
       targetId:   command.targetId,
       targetType: command.targetType,
@@ -158,10 +160,12 @@ export class AdminCorrectionDispatcher {
       });
     }
 
-    this._logger.info?.('AdminCorrection: completed', {
+    log.success('admin.correction: completed', {
       correctionId: result.correctionId,
       status:       result.status,
       actionType:   result.actionType,
+      targetId:     result.targetId,
+      severity:     result.severity,
     });
 
     return Result.ok(result);

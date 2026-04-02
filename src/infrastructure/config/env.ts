@@ -88,6 +88,17 @@ const envSchema = z.object({
     .string()
     .transform((v) => v === 'true')
     .default('false'),
+
+  // ─── Better Auth ──────────────────────────────────────────────────────────
+  BETTER_AUTH_SECRET: z
+    .string()
+    .default('dev-only-secret-change-in-production-min-32-chars'),
+  BETTER_AUTH_URL: z
+    .string()
+    .default('http://localhost:3000'),
+  BETTER_AUTH_DB_URL: z
+    .string()
+    .optional(),
 });
 
 type Env = z.infer<typeof envSchema>;

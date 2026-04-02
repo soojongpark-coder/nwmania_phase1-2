@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { DevSmsSender, DevSmsSentRecord } from './DevSmsSender';
 import { NotificationChannel }            from '../../domain/enums/NotificationChannel.enum';
 import { NotificationStatus }             from '../../domain/enums/NotificationStatus.enum';
